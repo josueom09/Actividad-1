@@ -1,0 +1,939 @@
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import javax.swing.border.LineBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import java.awt.*;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Locale;
+
+public class GestionHotel {
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> {
+            try {
+                for (UIManager.LookAndFeelInfo info : UIManager.getInstalledLookAndFeels()) {
+                    if ("Nimbus".equals(info.getName())) {
+                        UIManager.setLookAndFeel(info.getClassName());
+                        break;
+                    }
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+
+            new VentanaPrincipalHotel().setVisible(true);
+        });
+    }
+}
+
+class Huesped {
+
+    private final String nombre;
+    private final String apellidos;
+    private final String documento;
+    private final LocalDate fechaIngreso;
+
+    public Huesped(String nombre, String apellidos,
+                   String documento, LocalDate fechaIngreso) {
+        this.nombre = nombre;
+        this.apellidos = apellidos;
+        this.documento = documento;
+        this.fechaIngreso = fechaIngreso;
+    }
+
+    public String getNombre() {
+        return nombre;
+    }
+
+    public String getApellidos() {
+        return apellidos;
+    }
+
+    public String getDocumento() {
+        return documento;
+    }
+
+    public LocalDate getFechaIngreso() {
+        return fechaIngreso;
+    }
+}
+
+class Habitacion {
+
+    private final int numero;
+    private final double precioDia;
+    private boolean disponible = true;
+    private Huesped huesped;
+
+    public Habitacion(int numero, double precioDia) {
+        this.numero = numero;
+        this.precioDia = precioDia;
+    }
+
+    public int getNumero() {
+        return numero;
+    }
+
+    public double getPrecioDia() {
+        return precioDia;
+    }
+
+    public boolean isDisponible() {
+        return disponible;
+    }
+
+    public Huesped getHuesped() {
+        return huesped;
+    }
+
+    public void ocupar(Huesped huesped) {
+        if (!disponible) {
+            throw new IllegalStateException("La habitación ya está ocupada.");
+        }
+
+        this.huesped = huesped;
+        this.disponible = false;
+    }
+
+    public void liberar() {
+        this.huesped = null;
+        this.disponible = true;
+    }
+}
+
+class Hotel {
+
+    public static final int TOTAL_HABITACIONES = 10;
+
+    private static final DateTimeFormatter FORMATO =
+            DateTimeFormatter.ofPattern("dd/MM/uuuu")
+                    .withResolverStyle(ResolverStyle.STRICT);
+
+    private final ArrayList<Habitacion> habitaciones = new ArrayList<>();
+
+    public Hotel() {
+        for (int i = 1; i <= TOTAL_HABITACIONES; i++) {
+            habitaciones.add(
+                    new Habitacion(i, i <= 5 ? 120000 : 160000)
+            );
+        }
+    }
+
+    public Habitacion getHabitacion(int numero) {
+        return habitaciones.get(numero - 1);
+    }
+
+    public int contarDisponibles() {
+        int disponibles = 0;
+
+        for (Habitacion h : habitaciones) {
+            if (h.isDisponible()) {
+                disponibles++;
+            }
+        }
+
+        return disponibles;
+    }
+
+    public Habitacion validarHabitacion(String texto) {
+
+        if (texto == null || texto.trim().isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Ingrese el número de la habitación.");
+        }
+
+        int numero;
+
+        try {
+            numero = Integer.parseInt(texto.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(
+                    "El número de habitación debe ser un valor numérico entero.");
+        }
+
+        if (numero < 1 || numero > TOTAL_HABITACIONES) {
+            throw new IllegalArgumentException(
+                    "La habitación " + numero
+                            + " no existe. Ingrese un número entre 1 y "
+                            + TOTAL_HABITACIONES + ".");
+        }
+
+        return getHabitacion(numero);
+    }
+
+    public static String validarTexto(String texto, String nombreCampo) {
+
+        String valor = texto.trim();
+
+        if (valor.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "El campo " + nombreCampo + " es obligatorio.");
+        }
+
+        if (!valor.matches("[\\p{L} ]+")) {
+            throw new IllegalArgumentException(
+                    "El campo " + nombreCampo
+                            + " solo puede contener letras.");
+        }
+
+        return valor;
+    }
+
+    public static String validarDocumento(String texto) {
+
+        String valor = texto.trim();
+
+        if (valor.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "El campo Documento de identidad es obligatorio.");
+        }
+
+        if (!valor.matches("\\d+")) {
+            throw new IllegalArgumentException(
+                    "El campo Documento de identidad debe ser numérico.");
+        }
+
+        if (valor.length() < 5 || valor.length() > 12) {
+            throw new IllegalArgumentException(
+                    "El documento de identidad debe tener entre 5 y 12 dígitos.");
+        }
+
+        return valor;
+    }
+
+    public static LocalDate leerFecha(String texto, String nombreCampo) {
+
+        if (texto == null || texto.trim().isEmpty()) {
+            throw new IllegalArgumentException(
+                    "El campo " + nombreCampo + " es obligatorio.");
+        }
+
+        try {
+            return LocalDate.parse(texto.trim(), FORMATO);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException(
+                    "El campo " + nombreCampo
+                            + " debe ser una fecha válida con el formato "
+                            + "dd/MM/aaaa (por ejemplo 25/11/2026).");
+        }
+    }
+
+    public static String formatoFecha(LocalDate fecha) {
+        return fecha.format(FORMATO);
+    }
+
+    public static long calcularDias(LocalDate ingreso, LocalDate salida) {
+        return ChronoUnit.DAYS.between(ingreso, salida);
+    }
+
+    public static String dinero(double valor) {
+        return String.format(Locale.forLanguageTag("es-CO"), "$%,.0f", valor);
+    }
+}
+
+class Dialogos {
+
+    private Dialogos() {
+    }
+
+    static void abrir(Component origen, String titulo, JPanel contenido) {
+
+        Window padre = SwingUtilities.getWindowAncestor(origen);
+
+        JDialog dialogo = new JDialog(
+                padre,
+                titulo,
+                Dialog.ModalityType.APPLICATION_MODAL
+        );
+
+        dialogo.setContentPane(contenido);
+        dialogo.setResizable(false);
+        dialogo.pack();
+        dialogo.setLocationRelativeTo(padre);
+        dialogo.setVisible(true);
+    }
+}
+
+class PanelHabitaciones extends JPanel {
+
+    private final Hotel hotel;
+
+    private final JLabel[] tarjetas =
+            new JLabel[Hotel.TOTAL_HABITACIONES];
+
+    private final JTextField txtNumero = new JTextField(5);
+
+    public PanelHabitaciones(Hotel hotel) {
+
+        this.hotel = hotel;
+
+        setLayout(new BorderLayout(0, 12));
+        setBorder(new EmptyBorder(14, 16, 14, 16));
+
+        JLabel titulo = new JLabel(
+                "Habitaciones del hotel",
+                SwingConstants.CENTER
+        );
+
+        titulo.setFont(
+                titulo.getFont().deriveFont(Font.BOLD, 16f)
+        );
+
+        add(titulo, BorderLayout.NORTH);
+
+        JPanel cuadricula = new JPanel(
+                new GridLayout(2, 5, 10, 10)
+        );
+
+        for (int i = 0; i < tarjetas.length; i++) {
+
+            tarjetas[i] = new JLabel("", SwingConstants.CENTER);
+
+            tarjetas[i].setOpaque(true);
+            tarjetas[i].setBorder(new LineBorder(Color.GRAY));
+            tarjetas[i].setPreferredSize(new Dimension(125, 80));
+
+            cuadricula.add(tarjetas[i]);
+        }
+
+        add(cuadricula, BorderLayout.CENTER);
+
+        JButton btnOcupar = new JButton("Ocupar habitación");
+        JButton btnCerrar = new JButton("Cerrar");
+
+        btnOcupar.addActionListener(e -> ocupar());
+
+        btnCerrar.addActionListener(e ->
+                SwingUtilities.getWindowAncestor(this).dispose()
+        );
+
+        JPanel sur = new JPanel(
+                new FlowLayout(FlowLayout.CENTER, 10, 0)
+        );
+
+        sur.add(new JLabel("Número de habitación a ocupar:"));
+        sur.add(txtNumero);
+        sur.add(btnOcupar);
+        sur.add(btnCerrar);
+
+        add(sur, BorderLayout.SOUTH);
+
+        actualizar();
+    }
+
+    private void actualizar() {
+
+        for (int i = 0; i < tarjetas.length; i++) {
+
+            Habitacion h = hotel.getHabitacion(i + 1);
+
+            String estado = h.isDisponible()
+                    ? "Disponible"
+                    : "No disponible";
+
+            tarjetas[i].setText(
+                    "<html><center>Habitación " + h.getNumero()
+                            + "<br>" + Hotel.dinero(h.getPrecioDia())
+                            + " / día<br>" + estado + "</center></html>"
+            );
+
+            tarjetas[i].setBackground(
+                    h.isDisponible()
+                            ? new Color(0xD8F0DC)
+                            : new Color(0xF6D5D5)
+            );
+        }
+    }
+
+    private void ocupar() {
+
+        try {
+
+            Habitacion habitacion =
+                    hotel.validarHabitacion(txtNumero.getText());
+
+            if (!habitacion.isDisponible()) {
+                throw new IllegalArgumentException(
+                        "La habitación " + habitacion.getNumero()
+                                + " no está disponible. Seleccione otra habitación.");
+            }
+
+            Dialogos.abrir(
+                    this,
+                    "Ingreso de huésped",
+                    new PanelIngreso(habitacion)
+            );
+
+            txtNumero.setText("");
+            actualizar();
+
+        } catch (IllegalArgumentException e) {
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    e.getMessage(),
+                    "Error",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        }
+    }
+}
+
+class PanelIngreso extends JPanel {
+
+    private final Habitacion habitacion;
+
+    private final JTextField txtFecha =
+            new JTextField(Hotel.formatoFecha(LocalDate.now()), 14);
+
+    private final JTextField txtNombre = new JTextField(14);
+    private final JTextField txtApellidos = new JTextField(14);
+    private final JTextField txtDocumento = new JTextField(14);
+
+    public PanelIngreso(Habitacion habitacion) {
+
+        this.habitacion = habitacion;
+
+        setLayout(new GridBagLayout());
+        setBorder(new EmptyBorder(16, 20, 16, 20));
+
+        JLabel datosHabitacion = new JLabel(
+                habitacion.getNumero() + " ("
+                        + Hotel.dinero(habitacion.getPrecioDia())
+                        + " por día)"
+        );
+
+        datosHabitacion.setFont(
+                datosHabitacion.getFont().deriveFont(Font.BOLD)
+        );
+
+        agregarFila(0, "Habitación:", datosHabitacion);
+        agregarFila(1, "Fecha de ingreso (dd/MM/aaaa):", txtFecha);
+        agregarFila(2, "Nombre:", txtNombre);
+        agregarFila(3, "Apellidos:", txtApellidos);
+        agregarFila(4, "Documento de identidad:", txtDocumento);
+
+        JButton btnRegistrar = new JButton("Registrar");
+        JButton btnCancelar = new JButton("Cancelar");
+
+        btnRegistrar.addActionListener(e -> registrar());
+
+        btnCancelar.addActionListener(e ->
+                SwingUtilities.getWindowAncestor(this).dispose()
+        );
+
+        JPanel botones = new JPanel(
+                new FlowLayout(FlowLayout.CENTER, 10, 0)
+        );
+
+        botones.add(btnRegistrar);
+        botones.add(btnCancelar);
+
+        GridBagConstraints c = new GridBagConstraints();
+
+        c.gridx = 0;
+        c.gridy = 5;
+        c.gridwidth = 2;
+        c.insets = new Insets(14, 0, 0, 0);
+
+        add(botones, c);
+    }
+
+    private void agregarFila(int fila, String texto, Component campo) {
+
+        GridBagConstraints c = new GridBagConstraints();
+
+        c.gridx = 0;
+        c.gridy = fila;
+        c.anchor = GridBagConstraints.WEST;
+        c.insets = new Insets(4, 0, 4, 12);
+
+        add(new JLabel(texto), c);
+
+        c.gridx = 1;
+        c.weightx = 1;
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.insets = new Insets(4, 0, 4, 0);
+
+        add(campo, c);
+    }
+
+    private void registrar() {
+
+        try {
+
+            LocalDate fecha = Hotel.leerFecha(
+                    txtFecha.getText(),
+                    "Fecha de ingreso"
+            );
+
+            String nombre = Hotel.validarTexto(
+                    txtNombre.getText(),
+                    "Nombre"
+            );
+
+            String apellidos = Hotel.validarTexto(
+                    txtApellidos.getText(),
+                    "Apellidos"
+            );
+
+            String documento = Hotel.validarDocumento(
+                    txtDocumento.getText()
+            );
+
+            habitacion.ocupar(
+                    new Huesped(nombre, apellidos, documento, fecha)
+            );
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Registro correcto.\nLa habitación "
+                            + habitacion.getNumero()
+                            + " fue asignada a "
+                            + nombre + " " + apellidos + ".",
+                    "Registro exitoso",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+
+            SwingUtilities.getWindowAncestor(this).dispose();
+
+        } catch (IllegalArgumentException | IllegalStateException e) {
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    e.getMessage(),
+                    "Datos incorrectos",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        }
+    }
+}
+
+class PanelSalida extends JPanel {
+
+    private final Habitacion habitacion;
+
+    private final JTextField txtFechaSalida = new JTextField(10);
+
+    private final JButton btnVerificar =
+            new JButton("Verificar fecha");
+
+    private final JButton btnCalcular =
+            new JButton("Calcular total");
+
+    private final JButton btnRegistrar =
+            new JButton("Registrar salida");
+
+    private final JLabel lblEstadoFecha = new JLabel(" ");
+    private final JLabel lblDias = new JLabel("-");
+    private final JLabel lblTotal = new JLabel("-");
+
+    private LocalDate fechaSalida;
+
+    public PanelSalida(Habitacion habitacion) {
+
+        this.habitacion = habitacion;
+
+        setLayout(new BorderLayout(0, 12));
+        setBorder(new EmptyBorder(16, 20, 16, 20));
+
+        Huesped huesped = habitacion.getHuesped();
+
+        JPanel datos = new JPanel(
+                new GridLayout(0, 2, 8, 6)
+        );
+
+        datos.setBorder(
+                BorderFactory.createTitledBorder("Datos de la estadía")
+        );
+
+        datos.add(new JLabel("Habitación:"));
+        datos.add(new JLabel(String.valueOf(habitacion.getNumero())));
+
+        datos.add(new JLabel("Huésped:"));
+        datos.add(new JLabel(
+                huesped.getNombre() + " " + huesped.getApellidos()
+        ));
+
+        datos.add(new JLabel("Documento:"));
+        datos.add(new JLabel(huesped.getDocumento()));
+
+        datos.add(new JLabel("Fecha de ingreso:"));
+        datos.add(new JLabel(
+                Hotel.formatoFecha(huesped.getFechaIngreso())
+        ));
+
+        datos.add(new JLabel("Precio por día:"));
+        datos.add(new JLabel(
+                Hotel.dinero(habitacion.getPrecioDia())
+        ));
+
+        JPanel fecha = new JPanel(
+                new FlowLayout(FlowLayout.LEFT, 8, 4)
+        );
+
+        fecha.setBorder(
+                BorderFactory.createTitledBorder("Fecha de salida")
+        );
+
+        fecha.add(new JLabel("dd/MM/aaaa:"));
+        fecha.add(txtFechaSalida);
+        fecha.add(btnVerificar);
+        fecha.add(lblEstadoFecha);
+
+        JPanel resultado = new JPanel(
+                new GridLayout(2, 2, 8, 6)
+        );
+
+        resultado.setBorder(
+                BorderFactory.createTitledBorder("Total a pagar")
+        );
+
+        resultado.add(new JLabel("Días de alojamiento:"));
+        resultado.add(lblDias);
+
+        resultado.add(new JLabel("Total a pagar:"));
+
+        lblTotal.setFont(
+                lblTotal.getFont().deriveFont(Font.BOLD, 14f)
+        );
+
+        resultado.add(lblTotal);
+
+        JPanel centro = new JPanel();
+
+        centro.setLayout(
+                new BoxLayout(centro, BoxLayout.Y_AXIS)
+        );
+
+        centro.add(datos);
+        centro.add(Box.createVerticalStrut(8));
+        centro.add(fecha);
+        centro.add(Box.createVerticalStrut(8));
+        centro.add(resultado);
+
+        add(centro, BorderLayout.CENTER);
+
+        JButton btnCancelar = new JButton("Cancelar");
+
+        btnCalcular.setEnabled(false);
+        btnRegistrar.setEnabled(false);
+
+        btnVerificar.addActionListener(e -> verificar());
+        btnCalcular.addActionListener(e -> calcular());
+        btnRegistrar.addActionListener(e -> registrar());
+
+        btnCancelar.addActionListener(e ->
+                SwingUtilities.getWindowAncestor(this).dispose()
+        );
+
+        txtFechaSalida.getDocument().addDocumentListener(
+                new DocumentListener() {
+
+                    @Override
+                    public void insertUpdate(DocumentEvent e) {
+                        reiniciar();
+                    }
+
+                    @Override
+                    public void removeUpdate(DocumentEvent e) {
+                        reiniciar();
+                    }
+
+                    @Override
+                    public void changedUpdate(DocumentEvent e) {
+                        reiniciar();
+                    }
+                }
+        );
+
+        JPanel botones = new JPanel(
+                new FlowLayout(FlowLayout.CENTER, 10, 0)
+        );
+
+        botones.add(btnCalcular);
+        botones.add(btnRegistrar);
+        botones.add(btnCancelar);
+
+        add(botones, BorderLayout.SOUTH);
+    }
+
+    private void reiniciar() {
+
+        fechaSalida = null;
+
+        btnCalcular.setEnabled(false);
+        btnRegistrar.setEnabled(false);
+
+        lblEstadoFecha.setText(" ");
+        lblDias.setText("-");
+        lblTotal.setText("-");
+    }
+
+    private void verificar() {
+
+        try {
+
+            LocalDate salida = Hotel.leerFecha(
+                    txtFechaSalida.getText(),
+                    "Fecha de salida"
+            );
+
+            LocalDate ingreso =
+                    habitacion.getHuesped().getFechaIngreso();
+
+            if (!salida.isAfter(ingreso)) {
+
+                throw new IllegalArgumentException(
+                        "La fecha de salida debe ser mayor a la fecha "
+                                + "de ingreso ("
+                                + Hotel.formatoFecha(ingreso) + ")."
+                );
+            }
+
+            fechaSalida = salida;
+
+            btnCalcular.setEnabled(true);
+
+            lblEstadoFecha.setForeground(
+                    new Color(0x1E7B34)
+            );
+
+            lblEstadoFecha.setText("Fecha correcta");
+
+        } catch (IllegalArgumentException e) {
+
+            reiniciar();
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    e.getMessage(),
+                    "Fecha incorrecta",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        }
+    }
+
+    private void calcular() {
+
+        if (fechaSalida == null) {
+            return;
+        }
+
+        long dias = Hotel.calcularDias(
+                habitacion.getHuesped().getFechaIngreso(),
+                fechaSalida
+        );
+
+        double total = dias * habitacion.getPrecioDia();
+
+        lblDias.setText(
+                dias + (dias == 1 ? " día" : " días")
+        );
+
+        lblTotal.setText(
+                Hotel.dinero(total)
+        );
+
+        btnRegistrar.setEnabled(true);
+    }
+
+    private void registrar() {
+
+        if (fechaSalida == null || !btnRegistrar.isEnabled()) {
+            return;
+        }
+
+        int numero = habitacion.getNumero();
+
+        habitacion.liberar();
+
+        JOptionPane.showMessageDialog(
+                this,
+                "Salida registrada correctamente.\n"
+                        + "La habitación " + numero
+                        + " queda disponible.",
+                "Salida registrada",
+                JOptionPane.INFORMATION_MESSAGE
+        );
+
+        SwingUtilities.getWindowAncestor(this).dispose();
+    }
+}
+
+class PanelPrincipalHotel extends JPanel {
+
+    final JMenuBar barra = new JMenuBar();
+
+    private final Hotel hotel = new Hotel();
+
+    private final JLabel lblResumen =
+            new JLabel("", SwingConstants.CENTER);
+
+    public PanelPrincipalHotel() {
+
+        setLayout(new GridLayout(3, 1, 0, 8));
+
+        setBorder(new EmptyBorder(30, 24, 30, 24));
+
+        setPreferredSize(new Dimension(440, 260));
+
+        JMenu menu = new JMenu("Menú");
+
+        JMenuItem itemConsultar =
+                new JMenuItem("Consultar habitaciones");
+
+        JMenuItem itemSalida =
+                new JMenuItem("Salida de huéspedes");
+
+        JMenuItem itemSalir =
+                new JMenuItem("Salir");
+
+        menu.add(itemConsultar);
+        menu.add(itemSalida);
+        menu.add(new JSeparator());
+        menu.add(itemSalir);
+
+        barra.add(menu);
+
+        itemConsultar.addActionListener(e -> consultar());
+        itemSalida.addActionListener(e -> salida());
+        itemSalir.addActionListener(e -> salir());
+
+        JLabel titulo = new JLabel(
+                "Gestión del hotel",
+                SwingConstants.CENTER
+        );
+
+        titulo.setFont(
+                titulo.getFont().deriveFont(Font.BOLD, 22f)
+        );
+
+        JLabel ayuda = new JLabel(
+                "Use el menú para consultar habitaciones y registrar salidas.",
+                SwingConstants.CENTER
+        );
+
+        lblResumen.setFont(
+                lblResumen.getFont().deriveFont(Font.BOLD, 14f)
+        );
+
+        add(titulo);
+        add(ayuda);
+        add(lblResumen);
+
+        actualizarResumen();
+    }
+
+    private void actualizarResumen() {
+
+        int disponibles = hotel.contarDisponibles();
+
+        lblResumen.setText(
+                "Habitaciones disponibles: "
+                        + disponibles + " de "
+                        + Hotel.TOTAL_HABITACIONES
+        );
+    }
+
+    private void consultar() {
+
+        Dialogos.abrir(
+                this,
+                "Habitaciones",
+                new PanelHabitaciones(hotel)
+        );
+
+        actualizarResumen();
+    }
+
+    private void salida() {
+
+        String texto = JOptionPane.showInputDialog(
+                this,
+                "Ingrese el número de la habitación a entregar:",
+                "Salida de huéspedes",
+                JOptionPane.QUESTION_MESSAGE
+        );
+
+        if (texto == null) {
+            return;
+        }
+
+        try {
+
+            Habitacion habitacion =
+                    hotel.validarHabitacion(texto);
+
+            if (habitacion.isDisponible()) {
+
+                throw new IllegalArgumentException(
+                        "La habitación " + habitacion.getNumero()
+                                + " no está ocupada."
+                );
+            }
+
+            Dialogos.abrir(
+                    this,
+                    "Salida de huésped",
+                    new PanelSalida(habitacion)
+            );
+
+            actualizarResumen();
+
+        } catch (IllegalArgumentException e) {
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    e.getMessage(),
+                    "Error",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        }
+    }
+
+    private void salir() {
+
+        int respuesta = JOptionPane.showConfirmDialog(
+                this,
+                "¿Desea salir de la aplicación?",
+                "Salir",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE
+        );
+
+        if (respuesta == JOptionPane.YES_OPTION) {
+            System.exit(0);
+        }
+    }
+}
+
+class VentanaPrincipalHotel extends JFrame {
+
+    public VentanaPrincipalHotel() {
+
+        super("Hotel");
+
+        PanelPrincipalHotel panel =
+                new PanelPrincipalHotel();
+
+        setJMenuBar(panel.barra);
+
+        setContentPane(panel);
+
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+        setResizable(false);
+
+        pack();
+
+        setLocationRelativeTo(null);
+    }
+}
