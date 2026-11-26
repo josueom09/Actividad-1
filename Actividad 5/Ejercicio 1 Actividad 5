@@ -1,0 +1,765 @@
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.DefaultTableModel;
+import java.awt.*;
+import java.io.File;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Locale;
+
+public class GestionNomina {
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> {
+            try {
+                for (UIManager.LookAndFeelInfo info : UIManager.getInstalledLookAndFeels()) {
+                    if ("Nimbus".equals(info.getName())) {
+                        UIManager.setLookAndFeel(info.getClassName());
+                        break;
+                    }
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+
+            new VentanaPrincipalNomina().setVisible(true);
+        });
+    }
+}
+
+enum TipoCargo {
+    DIRECTIVO("Directivo"),
+    ESTRATEGICO("Estratégico"),
+    OPERATIVO("Operativo");
+
+    private final String nombre;
+
+    TipoCargo(String nombre) {
+        this.nombre = nombre;
+    }
+
+    @Override
+    public String toString() {
+        return nombre;
+    }
+}
+
+enum TipoGenero {
+    MASCULINO("Masculino"),
+    FEMENINO("Femenino");
+
+    private final String nombre;
+
+    TipoGenero(String nombre) {
+        this.nombre = nombre;
+    }
+
+    @Override
+    public String toString() {
+        return nombre;
+    }
+}
+
+class Empleado {
+
+    private final String nombre;
+    private final String apellidos;
+    private final TipoCargo cargo;
+    private final TipoGenero genero;
+    private final double salarioDia;
+    private final int diasTrabajados;
+    private final double otrosIngresos;
+    private final double pagosSalud;
+    private final double aportePensiones;
+
+    public Empleado(String nombre, String apellidos, TipoCargo cargo,
+                    TipoGenero genero, double salarioDia,
+                    int diasTrabajados, double otrosIngresos,
+                    double pagosSalud, double aportePensiones) {
+
+        this.nombre = nombre;
+        this.apellidos = apellidos;
+        this.cargo = cargo;
+        this.genero = genero;
+        this.salarioDia = salarioDia;
+        this.diasTrabajados = diasTrabajados;
+        this.otrosIngresos = otrosIngresos;
+        this.pagosSalud = pagosSalud;
+        this.aportePensiones = aportePensiones;
+    }
+
+    public String getNombre() {
+        return nombre;
+    }
+
+    public String getApellidos() {
+        return apellidos;
+    }
+
+    public TipoCargo getCargo() {
+        return cargo;
+    }
+
+    public TipoGenero getGenero() {
+        return genero;
+    }
+
+    public double getSalarioDia() {
+        return salarioDia;
+    }
+
+    public int getDiasTrabajados() {
+        return diasTrabajados;
+    }
+
+    public double getOtrosIngresos() {
+        return otrosIngresos;
+    }
+
+    public double getPagosSalud() {
+        return pagosSalud;
+    }
+
+    public double getAportePensiones() {
+        return aportePensiones;
+    }
+
+    public double calcularNomina() {
+        return (salarioDia * diasTrabajados)
+                + otrosIngresos
+                - pagosSalud
+                - aportePensiones;
+    }
+}
+
+class ListaEmpleados {
+
+    private final ArrayList<Empleado> lista = new ArrayList<>();
+
+    public void agregarEmpleado(Empleado empleado) {
+        lista.add(empleado);
+    }
+
+    public int cantidad() {
+        return lista.size();
+    }
+
+    public double calcularTotalNomina() {
+        double total = 0;
+
+        for (Empleado e : lista) {
+            total += e.calcularNomina();
+        }
+
+        return total;
+    }
+
+    public String[][] obtenerMatriz() {
+
+        String[][] datos = new String[lista.size()][3];
+
+        for (int i = 0; i < lista.size(); i++) {
+            Empleado e = lista.get(i);
+
+            datos[i][0] = e.getNombre();
+            datos[i][1] = e.getApellidos();
+            datos[i][2] = dinero(e.calcularNomina());
+        }
+
+        return datos;
+    }
+
+    public String convertirTexto() {
+
+        StringBuilder texto = new StringBuilder();
+
+        for (Empleado e : lista) {
+
+            texto.append("Nombre = ").append(e.getNombre()).append("\n");
+            texto.append("Apellidos = ").append(e.getApellidos()).append("\n");
+            texto.append("Cargo = ").append(e.getCargo()).append("\n");
+            texto.append("Género = ").append(e.getGenero()).append("\n");
+
+            texto.append("Salario por día = ")
+                    .append(dinero(e.getSalarioDia())).append("\n");
+
+            texto.append("Días trabajados = ")
+                    .append(e.getDiasTrabajados()).append("\n");
+
+            texto.append("Otros ingresos = ")
+                    .append(dinero(e.getOtrosIngresos())).append("\n");
+
+            texto.append("Pagos por salud = ")
+                    .append(dinero(e.getPagosSalud())).append("\n");
+
+            texto.append("Aporte pensiones = ")
+                    .append(dinero(e.getAportePensiones())).append("\n");
+
+            texto.append("Sueldo mensual = ")
+                    .append(dinero(e.calcularNomina())).append("\n");
+
+            texto.append("-------------------------\n");
+        }
+
+        texto.append("Total nómina = ")
+                .append(dinero(calcularTotalNomina()));
+
+        return texto.toString();
+    }
+
+    public static String dinero(double valor) {
+        return String.format(Locale.forLanguageTag("es-CO"), "$%,.2f", valor);
+    }
+}
+
+class PanelAgregarEmpleado extends JPanel {
+
+    private final ListaEmpleados lista;
+
+    private final JTextField txtNombre = new JTextField(16);
+    private final JTextField txtApellidos = new JTextField(16);
+
+    private final JList<TipoCargo> listaCargo =
+            new JList<>(TipoCargo.values());
+
+    private final JCheckBox chkMasculino =
+            new JCheckBox("Masculino", true);
+
+    private final JCheckBox chkFemenino =
+            new JCheckBox("Femenino");
+
+    private final JTextField txtSalarioDia = new JTextField(16);
+
+    private final JSpinner spnDias =
+            new JSpinner(new SpinnerNumberModel(30, 1, 31, 1));
+
+    private final JTextField txtOtrosIngresos = new JTextField(16);
+    private final JTextField txtPagosSalud = new JTextField(16);
+    private final JTextField txtPensiones = new JTextField(16);
+
+    public PanelAgregarEmpleado(ListaEmpleados lista) {
+
+        this.lista = lista;
+
+        setLayout(new GridBagLayout());
+        setBorder(new EmptyBorder(16, 20, 16, 20));
+
+        listaCargo.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        listaCargo.setSelectedIndex(0);
+        listaCargo.setVisibleRowCount(3);
+
+        ButtonGroup grupoGenero = new ButtonGroup();
+        grupoGenero.add(chkMasculino);
+        grupoGenero.add(chkFemenino);
+
+        JPanel panelGenero = new JPanel(
+                new FlowLayout(FlowLayout.LEFT, 10, 0));
+
+        panelGenero.add(chkMasculino);
+        panelGenero.add(chkFemenino);
+
+        agregarFila(0, "Nombre:", txtNombre);
+        agregarFila(1, "Apellidos:", txtApellidos);
+        agregarFila(2, "Cargo:", new JScrollPane(listaCargo));
+        agregarFila(3, "Género:", panelGenero);
+        agregarFila(4, "Salario por día ($):", txtSalarioDia);
+        agregarFila(5, "Días trabajados al mes:", spnDias);
+        agregarFila(6, "Otros ingresos ($):", txtOtrosIngresos);
+        agregarFila(7, "Pagos por salud ($):", txtPagosSalud);
+        agregarFila(8, "Aporte pensiones ($):", txtPensiones);
+
+        JButton btnAgregar = new JButton("Agregar");
+        JButton btnLimpiar = new JButton("Limpiar");
+        JButton btnCerrar = new JButton("Cerrar");
+
+        btnAgregar.addActionListener(e -> agregarEmpleado());
+        btnLimpiar.addActionListener(e -> confirmarLimpiar());
+
+        btnCerrar.addActionListener(e ->
+                SwingUtilities.getWindowAncestor(this).dispose());
+
+        JPanel botones = new JPanel(
+                new FlowLayout(FlowLayout.CENTER, 10, 0));
+
+        botones.add(btnAgregar);
+        botones.add(btnLimpiar);
+        botones.add(btnCerrar);
+
+        GridBagConstraints c = new GridBagConstraints();
+
+        c.gridx = 0;
+        c.gridy = 9;
+        c.gridwidth = 2;
+        c.insets = new Insets(14, 0, 0, 0);
+
+        add(botones, c);
+    }
+
+    private void agregarFila(int fila, String texto, Component campo) {
+
+        GridBagConstraints c = new GridBagConstraints();
+
+        c.gridx = 0;
+        c.gridy = fila;
+        c.anchor = GridBagConstraints.WEST;
+        c.insets = new Insets(4, 0, 4, 12);
+
+        add(new JLabel(texto), c);
+
+        c.gridx = 1;
+        c.weightx = 1;
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.insets = new Insets(4, 0, 4, 0);
+
+        add(campo, c);
+    }
+
+    private String leerTexto(JTextField campo, String nombreCampo) {
+
+        String texto = campo.getText().trim();
+
+        if (texto.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "El campo " + nombreCampo + " es obligatorio.");
+        }
+
+        if (!texto.matches("[\\p{L} ]+")) {
+            throw new IllegalArgumentException(
+                    "El campo " + nombreCampo
+                            + " solo puede contener letras.");
+        }
+
+        return texto;
+    }
+
+    private double leerValor(JTextField campo, String nombreCampo) {
+
+        String texto = campo.getText().trim().replace(',', '.');
+
+        if (texto.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "El campo " + nombreCampo + " es obligatorio.");
+        }
+
+        double valor;
+
+        try {
+            valor = Double.parseDouble(texto);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(
+                    "El campo " + nombreCampo
+                            + " debe ser un valor numérico.");
+        }
+
+        if (Double.isNaN(valor)
+                || Double.isInfinite(valor)
+                || valor < 0) {
+
+            throw new IllegalArgumentException(
+                    "El campo " + nombreCampo
+                            + " debe ser un número mayor o igual a cero.");
+        }
+
+        return valor;
+    }
+
+    private void agregarEmpleado() {
+
+        try {
+
+            String nombre = leerTexto(txtNombre, "Nombre");
+            String apellidos = leerTexto(txtApellidos, "Apellidos");
+
+            TipoCargo cargo = listaCargo.getSelectedValue();
+
+            if (cargo == null) {
+                throw new IllegalArgumentException(
+                        "Debe seleccionar un cargo.");
+            }
+
+            TipoGenero genero = chkMasculino.isSelected()
+                    ? TipoGenero.MASCULINO
+                    : TipoGenero.FEMENINO;
+
+            double salarioDia =
+                    leerValor(txtSalarioDia, "Salario por día");
+
+            int dias = (Integer) spnDias.getValue();
+
+            double otrosIngresos =
+                    leerValor(txtOtrosIngresos, "Otros ingresos");
+
+            double pagosSalud =
+                    leerValor(txtPagosSalud, "Pagos por salud");
+
+            double aportePensiones =
+                    leerValor(txtPensiones, "Aporte pensiones");
+
+            lista.agregarEmpleado(new Empleado(
+                    nombre,
+                    apellidos,
+                    cargo,
+                    genero,
+                    salarioDia,
+                    dias,
+                    otrosIngresos,
+                    pagosSalud,
+                    aportePensiones
+            ));
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "El empleado " + nombre + " " + apellidos
+                            + " se agregó correctamente.\n"
+                            + "Empleados registrados: " + lista.cantidad(),
+                    "Empleado agregado",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+
+            limpiarCampos();
+
+        } catch (IllegalArgumentException e) {
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    e.getMessage(),
+                    "Datos incorrectos",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        }
+    }
+
+    private void confirmarLimpiar() {
+
+        int respuesta = JOptionPane.showConfirmDialog(
+                this,
+                "¿Desea limpiar todos los campos?",
+                "Confirmar",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE
+        );
+
+        if (respuesta == JOptionPane.YES_OPTION) {
+            limpiarCampos();
+        }
+    }
+
+    private void limpiarCampos() {
+
+        txtNombre.setText("");
+        txtApellidos.setText("");
+
+        listaCargo.setSelectedIndex(0);
+
+        chkMasculino.setSelected(true);
+
+        txtSalarioDia.setText("");
+
+        spnDias.setValue(30);
+
+        txtOtrosIngresos.setText("");
+        txtPagosSalud.setText("");
+        txtPensiones.setText("");
+
+        txtNombre.requestFocusInWindow();
+    }
+}
+
+class PanelNomina extends JPanel {
+
+    public PanelNomina(ListaEmpleados lista) {
+
+        setLayout(new BorderLayout(0, 10));
+        setBorder(new EmptyBorder(14, 16, 14, 16));
+
+        JLabel titulo = new JLabel(
+                "Nómina de empleados",
+                SwingConstants.CENTER);
+
+        titulo.setFont(
+                titulo.getFont().deriveFont(Font.BOLD, 16f));
+
+        add(titulo, BorderLayout.NORTH);
+
+        DefaultTableModel modelo = new DefaultTableModel(
+                lista.obtenerMatriz(),
+                new String[]{"Nombre", "Apellidos", "Sueldo mensual"}) {
+
+            @Override
+            public boolean isCellEditable(int fila, int columna) {
+                return false;
+            }
+        };
+
+        JTable tabla = new JTable(modelo);
+
+        tabla.setRowHeight(24);
+
+        DefaultTableCellRenderer derecha =
+                new DefaultTableCellRenderer();
+
+        derecha.setHorizontalAlignment(SwingConstants.RIGHT);
+
+        tabla.getColumnModel()
+                .getColumn(2)
+                .setCellRenderer(derecha);
+
+        JScrollPane desplazamiento = new JScrollPane(tabla);
+
+        desplazamiento.setPreferredSize(
+                new Dimension(520, 180));
+
+        add(desplazamiento, BorderLayout.CENTER);
+
+        JLabel total = new JLabel(
+                "Total de la nómina: "
+                        + ListaEmpleados.dinero(
+                                lista.calcularTotalNomina()));
+
+        total.setFont(
+                total.getFont().deriveFont(Font.BOLD, 14f));
+
+        JButton btnCerrar = new JButton("Cerrar");
+
+        btnCerrar.addActionListener(e ->
+                SwingUtilities.getWindowAncestor(this).dispose());
+
+        JPanel sur = new JPanel(new BorderLayout());
+
+        sur.add(total, BorderLayout.WEST);
+        sur.add(btnCerrar, BorderLayout.EAST);
+
+        add(sur, BorderLayout.SOUTH);
+    }
+}
+
+class PanelPrincipalNomina extends JPanel {
+
+    final JMenuBar barra = new JMenuBar();
+
+    private final ListaEmpleados lista = new ListaEmpleados();
+
+    private final JLabel lblResumen =
+            new JLabel("", SwingConstants.CENTER);
+
+    public PanelPrincipalNomina() {
+
+        setLayout(new GridLayout(3, 1, 0, 8));
+
+        setBorder(new EmptyBorder(30, 24, 30, 24));
+
+        setPreferredSize(new Dimension(440, 260));
+
+        JMenu menu = new JMenu("Menú");
+
+        JMenuItem itemAgregar =
+                new JMenuItem("Agregar empleado");
+
+        JMenuItem itemCalcular =
+                new JMenuItem("Calcular nómina");
+
+        JMenuItem itemGuardar =
+                new JMenuItem("Guardar archivo");
+
+        JMenuItem itemSalir =
+                new JMenuItem("Salir");
+
+        menu.add(itemAgregar);
+        menu.add(itemCalcular);
+        menu.add(new JSeparator());
+        menu.add(itemGuardar);
+        menu.add(new JSeparator());
+        menu.add(itemSalir);
+
+        barra.add(menu);
+
+        itemAgregar.addActionListener(e -> agregar());
+        itemCalcular.addActionListener(e -> calcular());
+        itemGuardar.addActionListener(e -> guardar());
+        itemSalir.addActionListener(e -> salir());
+
+        JLabel titulo = new JLabel(
+                "Nómina de empleados",
+                SwingConstants.CENTER);
+
+        titulo.setFont(
+                titulo.getFont().deriveFont(Font.BOLD, 22f));
+
+        JLabel ayuda = new JLabel(
+                "Use el menú para agregar, calcular y guardar la nómina.",
+                SwingConstants.CENTER);
+
+        lblResumen.setFont(
+                lblResumen.getFont().deriveFont(Font.BOLD, 14f));
+
+        add(titulo);
+        add(ayuda);
+        add(lblResumen);
+
+        actualizarResumen();
+    }
+
+    private void actualizarResumen() {
+        lblResumen.setText(
+                "Empleados registrados: " + lista.cantidad());
+    }
+
+    private void abrirDialogo(String titulo, JPanel contenido) {
+
+        Window padre = SwingUtilities.getWindowAncestor(this);
+
+        JDialog dialogo = new JDialog(
+                padre,
+                titulo,
+                Dialog.ModalityType.APPLICATION_MODAL);
+
+        dialogo.setContentPane(contenido);
+        dialogo.setResizable(false);
+        dialogo.pack();
+        dialogo.setLocationRelativeTo(padre);
+        dialogo.setVisible(true);
+    }
+
+    private void agregar() {
+
+        abrirDialogo(
+                "Agregar empleado",
+                new PanelAgregarEmpleado(lista));
+
+        actualizarResumen();
+    }
+
+    private void calcular() {
+
+        if (lista.cantidad() == 0) {
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "No hay empleados registrados.\n"
+                            + "Agregue al menos un empleado.",
+                    "Sin empleados",
+                    JOptionPane.WARNING_MESSAGE
+            );
+
+            return;
+        }
+
+        abrirDialogo(
+                "Nómina",
+                new PanelNomina(lista));
+    }
+
+    private void guardar() {
+
+        if (lista.cantidad() == 0) {
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "No hay datos para guardar.\n"
+                            + "Agregue al menos un empleado.",
+                    "Sin empleados",
+                    JOptionPane.WARNING_MESSAGE
+            );
+
+            return;
+        }
+
+        JFileChooser selector = new JFileChooser();
+
+        selector.setDialogTitle(
+                "Seleccione la carpeta donde se guardará Nómina.txt");
+
+        selector.setFileSelectionMode(
+                JFileChooser.DIRECTORIES_ONLY);
+
+        if (selector.showSaveDialog(this)
+                != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+
+        File archivo = new File(
+                selector.getSelectedFile(),
+                "Nómina.txt");
+
+        if (archivo.exists()) {
+
+            int respuesta = JOptionPane.showConfirmDialog(
+                    this,
+                    "El archivo Nómina.txt ya existe en esa carpeta.\n"
+                            + "¿Desea reemplazarlo?",
+                    "Confirmar",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE
+            );
+
+            if (respuesta != JOptionPane.YES_OPTION) {
+                return;
+            }
+        }
+
+        try (FileWriter escritor =
+                     new FileWriter(archivo, StandardCharsets.UTF_8)) {
+
+            escritor.write(lista.convertirTexto());
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "El archivo Nómina.txt se creó en:\n"
+                            + archivo.getParent(),
+                    "Archivo guardado",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+
+        } catch (IOException e) {
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "No se pudo guardar el archivo: " + e.getMessage(),
+                    "Error",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        }
+    }
+
+    private void salir() {
+
+        int respuesta = JOptionPane.showConfirmDialog(
+                this,
+                "¿Desea salir de la aplicación?",
+                "Salir",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE
+        );
+
+        if (respuesta == JOptionPane.YES_OPTION) {
+            System.exit(0);
+        }
+    }
+}
+
+class VentanaPrincipalNomina extends JFrame {
+
+    public VentanaPrincipalNomina() {
+
+        super("Nómina");
+
+        PanelPrincipalNomina panel =
+                new PanelPrincipalNomina();
+
+        setJMenuBar(panel.barra);
+
+        setContentPane(panel);
+
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+        setResizable(false);
+
+        pack();
+
+        setLocationRelativeTo(null);
+    }
+}
