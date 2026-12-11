@@ -1,0 +1,493 @@
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.DefaultTableModel;
+import java.awt.*;
+import java.io.File;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+
+public class GestionContactos {
+
+   public static void main(String[] args) {
+      SwingUtilities.invokeLater(() -> {
+         try {
+            for (UIManager.LookAndFeelInfo info : UIManager.getInstalledLookAndFeels()) {
+               if ("Nimbus".equals(info.getName())) {
+                  UIManager.setLookAndFeel(info.getClassName());
+                  break;
+               }
+            }
+         } catch (Exception e) {
+            e.printStackTrace();
+         }
+
+         new VentanaContactos().setVisible(true);
+      });
+   }
+}
+
+class Contacto {
+   private final String nombre;
+   private final long numero;
+
+   public Contacto(String nombre, long numero) {
+      this.nombre = nombre;
+      this.numero = numero;
+   }
+
+   public String getNombre() {
+      return nombre;
+   }
+
+   public long getNumero() {
+      return numero;
+   }
+}
+
+class ArchivoContactos {
+   public static final String SEPARADOR = "!";
+
+   private final File archivo;
+   private final File temporal;
+
+   public ArchivoContactos(String ruta) {
+      this.archivo = new File(ruta);
+      this.temporal = new File(archivo.getAbsoluteFile().getParent(), "temp.txt");
+   }
+
+   public String getNombreArchivo() {
+      return archivo.getName();
+   }
+
+   private RandomAccessFile abrir() throws IOException {
+      if (!archivo.exists()) {
+         archivo.createNewFile();
+      }
+      return new RandomAccessFile(archivo, "rw");
+   }
+
+   private static String leerLinea(RandomAccessFile raf) throws IOException {
+      String linea = raf.readLine();
+      if (linea == null) {
+         return null;
+      }
+      return new String(
+            linea.getBytes(StandardCharsets.ISO_8859_1),
+            StandardCharsets.UTF_8);
+   }
+
+   private static void escribirLinea(RandomAccessFile raf, String texto)
+         throws IOException {
+      raf.write((texto + System.lineSeparator())
+            .getBytes(StandardCharsets.UTF_8));
+   }
+
+   private static Contacto interpretar(String linea) {
+      if (linea == null || linea.isBlank()) {
+         return null;
+      }
+      int indice = linea.indexOf(SEPARADOR);
+      if (indice <= 0) {
+         return null;
+      }
+      try {
+         return new Contacto(
+               linea.substring(0, indice),
+               Long.parseLong(linea.substring(indice + 1).trim()));
+      } catch (NumberFormatException e) {
+         return null;
+      }
+   }
+
+   // CREATE
+   public void crear(String nombre, long numero) throws IOException {
+      try (RandomAccessFile raf = abrir()) {
+         while (raf.getFilePointer() < raf.length()) {
+            Contacto c = interpretar(leerLinea(raf));
+            if (c == null) {
+               continue;
+            }
+            if (c.getNombre().equalsIgnoreCase(nombre)) {
+               throw new IllegalArgumentException(
+                     "Ya existe un contacto con el nombre " + nombre + ".");
+            }
+            if (c.getNumero() == numero) {
+               throw new IllegalArgumentException(
+                     "El número " + numero + " ya pertenece a "
+                     + c.getNombre() + ".");
+            }
+         }
+         raf.seek(raf.length());
+         escribirLinea(raf, nombre + SEPARADOR + numero);
+      }
+   }
+
+   // READ
+   public ArrayList<Contacto> leer() throws IOException {
+      ArrayList<Contacto> lista = new ArrayList<>();
+      try (RandomAccessFile raf = abrir()) {
+         while (raf.getFilePointer() < raf.length()) {
+            Contacto c = interpretar(leerLinea(raf));
+            if (c != null) {
+               lista.add(c);
+            }
+         }
+      }
+      return lista;
+   }
+
+   // UPDATE
+   public boolean actualizar(String nombre, long nuevoNumero)
+         throws IOException {
+      for (Contacto c : leer()) {
+         if (c.getNumero() == nuevoNumero
+               && !c.getNombre().equalsIgnoreCase(nombre)) {
+            throw new IllegalArgumentException(
+                  "El número " + nuevoNumero + " ya pertenece a "
+                  + c.getNombre() + ".");
+         }
+      }
+      return reescribir(nombre, nuevoNumero);
+   }
+
+   // DELETE
+   public boolean eliminar(String nombre) throws IOException {
+      return reescribir(nombre, null);
+   }
+
+   // Recorre el archivo, copia las líneas a un archivo temporal
+   // (cambiando o saltando el contacto indicado) y luego devuelve
+   // el contenido al archivo original.
+   private boolean reescribir(String nombre, Long nuevoNumero)
+         throws IOException {
+      boolean encontrado = false;
+      try (RandomAccessFile raf = abrir();
+           RandomAccessFile tmp = new RandomAccessFile(temporal, "rw")) {
+
+         tmp.setLength(0);
+
+         while (raf.getFilePointer() < raf.length()) {
+            String linea = leerLinea(raf);
+            if (linea == null || linea.isBlank()) {
+               continue;
+            }
+            Contacto c = interpretar(linea);
+            if (c != null && c.getNombre().equalsIgnoreCase(nombre)) {
+               encontrado = true;
+               if (nuevoNumero == null) {
+                  continue;
+               }
+               linea = c.getNombre() + SEPARADOR + nuevoNumero;
+            }
+            escribirLinea(tmp, linea);
+         }
+
+         if (encontrado) {
+            raf.seek(0);
+            tmp.seek(0);
+            byte[] buffer = new byte[4096];
+            int leidos;
+            while ((leidos = tmp.read(buffer)) != -1) {
+               raf.write(buffer, 0, leidos);
+            }
+            raf.setLength(tmp.length());
+         }
+      } finally {
+         temporal.delete();
+      }
+      return encontrado;
+   }
+}
+
+class PanelContactos extends JPanel {
+   private final ArchivoContactos archivo =
+         new ArchivoContactos("friendsContact.txt");
+
+   private final JTextField txtNombre = new JTextField(18);
+   private final JTextField txtNumero = new JTextField(18);
+   private final JLabel lblEstado = new JLabel(" ");
+
+   private final DefaultTableModel modelo = new DefaultTableModel(
+         new String[]{"Nombre", "Número"}, 0) {
+      @Override
+      public boolean isCellEditable(int fila, int columna) {
+         return false;
+      }
+   };
+   private final JTable tabla = new JTable(modelo);
+
+   public PanelContactos() {
+      setLayout(new BorderLayout(0, 10));
+      setBorder(new EmptyBorder(14, 16, 14, 16));
+
+      JLabel titulo = new JLabel(
+            "Contactos de amigos",
+            SwingConstants.CENTER);
+      titulo.setFont(titulo.getFont().deriveFont(Font.BOLD, 20f));
+
+      // Formulario
+      JPanel formulario = new JPanel(new GridBagLayout());
+      agregarFila(formulario, 0, "Nombre:", txtNombre);
+      agregarFila(formulario, 1, "Número:", txtNumero);
+
+      JButton btnCreate = new JButton("Create");
+      JButton btnRead = new JButton("Read");
+      JButton btnUpdate = new JButton("Update");
+      JButton btnDelete = new JButton("Delete");
+
+      btnCreate.addActionListener(e -> crear());
+      btnRead.addActionListener(e -> leer());
+      btnUpdate.addActionListener(e -> actualizar());
+      btnDelete.addActionListener(e -> eliminar());
+
+      JPanel botonesCrud = new JPanel(new GridLayout(1, 4, 8, 0));
+      botonesCrud.add(btnCreate);
+      botonesCrud.add(btnRead);
+      botonesCrud.add(btnUpdate);
+      botonesCrud.add(btnDelete);
+
+      GridBagConstraints c = new GridBagConstraints();
+      c.gridx = 0;
+      c.gridy = 2;
+      c.gridwidth = 2;
+      c.fill = GridBagConstraints.HORIZONTAL;
+      c.insets = new Insets(10, 0, 0, 0);
+      formulario.add(botonesCrud, c);
+
+      JPanel norte = new JPanel(new BorderLayout(0, 10));
+      norte.add(titulo, BorderLayout.NORTH);
+      norte.add(formulario, BorderLayout.CENTER);
+      add(norte, BorderLayout.NORTH);
+
+      // Tabla
+      tabla.setRowHeight(24);
+      tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+      DefaultTableCellRenderer derecha = new DefaultTableCellRenderer();
+      derecha.setHorizontalAlignment(SwingConstants.RIGHT);
+      tabla.getColumnModel().getColumn(1).setCellRenderer(derecha);
+      tabla.getSelectionModel().addListSelectionListener(e -> {
+         int fila = tabla.getSelectedRow();
+         if (!e.getValueIsAdjusting() && fila >= 0) {
+            txtNombre.setText(modelo.getValueAt(fila, 0).toString());
+            txtNumero.setText(modelo.getValueAt(fila, 1).toString());
+         }
+      });
+
+      JScrollPane desplazamiento = new JScrollPane(tabla);
+      desplazamiento.setPreferredSize(new Dimension(520, 170));
+      desplazamiento.setBorder(BorderFactory.createTitledBorder(
+            "Archivo: " + archivo.getNombreArchivo()));
+      add(desplazamiento, BorderLayout.CENTER);
+
+      // Parte inferior
+      JButton btnLimpiar = new JButton("Limpiar");
+      JButton btnSalir = new JButton("Salir");
+      btnLimpiar.addActionListener(e -> limpiarCampos());
+      btnSalir.addActionListener(e -> salir());
+
+      JPanel botonesInferiores = new JPanel(
+            new FlowLayout(FlowLayout.RIGHT, 8, 0));
+      botonesInferiores.add(btnLimpiar);
+      botonesInferiores.add(btnSalir);
+
+      JPanel sur = new JPanel(new BorderLayout());
+      sur.add(lblEstado, BorderLayout.WEST);
+      sur.add(botonesInferiores, BorderLayout.EAST);
+      add(sur, BorderLayout.SOUTH);
+
+      try {
+         cargarTabla();
+      } catch (IOException e) {
+         lblEstado.setText("No se pudo leer el archivo.");
+      }
+   }
+
+   private void agregarFila(JPanel panel, int fila, String texto,
+                            Component campo) {
+      GridBagConstraints c = new GridBagConstraints();
+      c.gridx = 0;
+      c.gridy = fila;
+      c.anchor = GridBagConstraints.WEST;
+      c.insets = new Insets(4, 0, 4, 12);
+      panel.add(new JLabel(texto), c);
+
+      c.gridx = 1;
+      c.weightx = 1;
+      c.fill = GridBagConstraints.HORIZONTAL;
+      c.insets = new Insets(4, 0, 4, 0);
+      panel.add(campo, c);
+   }
+
+   private String leerNombre() {
+      String texto = txtNombre.getText().trim();
+      if (texto.isEmpty()) {
+         throw new IllegalArgumentException(
+               "El campo Nombre es obligatorio.");
+      }
+      if (!texto.matches("[\\p{L} ]+")) {
+         throw new IllegalArgumentException(
+               "El campo Nombre solo puede contener letras.");
+      }
+      return texto;
+   }
+
+   private long leerNumero() {
+      String texto = txtNumero.getText().trim();
+      if (texto.isEmpty()) {
+         throw new IllegalArgumentException(
+               "El campo Número es obligatorio.");
+      }
+      if (!texto.matches("\\d+")) {
+         throw new IllegalArgumentException(
+               "El campo Número debe ser un valor numérico.");
+      }
+      if (texto.length() < 7 || texto.length() > 10) {
+         throw new IllegalArgumentException(
+               "El número debe tener entre 7 y 10 dígitos.");
+      }
+      return Long.parseLong(texto);
+   }
+
+   private int cargarTabla() throws IOException {
+      ArrayList<Contacto> lista = archivo.leer();
+      modelo.setRowCount(0);
+      for (Contacto c : lista) {
+         modelo.addRow(new Object[]{c.getNombre(), c.getNumero()});
+      }
+      lblEstado.setText("Contactos en el archivo: " + lista.size());
+      return lista.size();
+   }
+
+   private void crear() {
+      try {
+         String nombre = leerNombre();
+         long numero = leerNumero();
+
+         archivo.crear(nombre, numero);
+         cargarTabla();
+
+         informar("Create",
+               "El contacto " + nombre + " se agregó correctamente.");
+         limpiarCampos();
+      } catch (IllegalArgumentException e) {
+         mostrarError("Datos incorrectos", e.getMessage());
+      } catch (IOException e) {
+         mostrarError("Error de archivo",
+               "No se pudo escribir en el archivo: " + e.getMessage());
+      }
+   }
+
+   private void leer() {
+      try {
+         int cantidad = cargarTabla();
+         if (cantidad == 0) {
+            informar("Read",
+                  "El archivo no tiene contactos registrados.");
+         }
+      } catch (IOException e) {
+         mostrarError("Error de archivo",
+               "No se pudo leer el archivo: " + e.getMessage());
+      }
+   }
+
+   private void actualizar() {
+      try {
+         String nombre = leerNombre();
+         long numero = leerNumero();
+
+         if (archivo.actualizar(nombre, numero)) {
+            cargarTabla();
+            informar("Update",
+                  "El número de " + nombre + " se actualizó correctamente.");
+            limpiarCampos();
+         } else {
+            advertir("Update",
+                  "No existe un contacto con el nombre " + nombre + ".");
+         }
+      } catch (IllegalArgumentException e) {
+         mostrarError("Datos incorrectos", e.getMessage());
+      } catch (IOException e) {
+         mostrarError("Error de archivo",
+               "No se pudo actualizar el archivo: " + e.getMessage());
+      }
+   }
+
+   private void eliminar() {
+      try {
+         String nombre = leerNombre();
+
+         if (!confirmar("Delete",
+               "¿Desea eliminar el contacto " + nombre + "?")) {
+            return;
+         }
+
+         if (archivo.eliminar(nombre)) {
+            cargarTabla();
+            informar("Delete",
+                  "El contacto " + nombre + " se eliminó correctamente.");
+            limpiarCampos();
+         } else {
+            advertir("Delete",
+                  "No existe un contacto con el nombre " + nombre + ".");
+         }
+      } catch (IllegalArgumentException e) {
+         mostrarError("Datos incorrectos", e.getMessage());
+      } catch (IOException e) {
+         mostrarError("Error de archivo",
+               "No se pudo eliminar el contacto: " + e.getMessage());
+      }
+   }
+
+   // Mensajes al usuario
+   protected void informar(String titulo, String mensaje) {
+      JOptionPane.showMessageDialog(
+            this, mensaje, titulo, JOptionPane.INFORMATION_MESSAGE);
+   }
+
+   protected void advertir(String titulo, String mensaje) {
+      JOptionPane.showMessageDialog(
+            this, mensaje, titulo, JOptionPane.WARNING_MESSAGE);
+   }
+
+   protected void mostrarError(String titulo, String mensaje) {
+      JOptionPane.showMessageDialog(
+            this, mensaje, titulo, JOptionPane.ERROR_MESSAGE);
+   }
+
+   protected boolean confirmar(String titulo, String mensaje) {
+      int respuesta = JOptionPane.showConfirmDialog(
+            this,
+            mensaje,
+            titulo,
+            JOptionPane.YES_NO_OPTION,
+            JOptionPane.QUESTION_MESSAGE);
+      return respuesta == JOptionPane.YES_OPTION;
+   }
+
+   private void limpiarCampos() {
+      txtNombre.setText("");
+      txtNumero.setText("");
+      tabla.clearSelection();
+      txtNombre.requestFocusInWindow();
+   }
+
+   private void salir() {
+      if (confirmar("Salir", "¿Desea salir de la aplicación?")) {
+         System.exit(0);
+      }
+   }
+}
+
+class VentanaContactos extends JFrame {
+   public VentanaContactos() {
+      super("Contactos");
+      setContentPane(new PanelContactos());
+      setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+      setResizable(false);
+      pack();
+      setLocationRelativeTo(null);
+   }
+}
